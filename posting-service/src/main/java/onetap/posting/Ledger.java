@@ -23,6 +23,12 @@ public class Ledger {
         move("DEPOSIT", null, "outside", customer, cents);
     }
 
+    /** Writes the purchase every time it is called. It does not look for repeats. */
+    @Transactional
+    public void purchase(String purchaseId, String customer, String shop, long cents) {
+        move("PURCHASE", purchaseId, customer, shop, cents);
+    }
+
     /** The balance is not stored anywhere. It is always the sum of the account's entries. */
     public long balance(String accountId) {
         return db.sql("SELECT COALESCE(SUM(amount_cents), 0) FROM entry WHERE account_id = ?")
@@ -31,8 +37,11 @@ public class Ledger {
                 .single();
     }
 
-    // Three inserts. @Transactional on the caller means all three are saved, or none.
+    // Three inserts. @Transactional on the callers means all three are saved, or none.
     private void move(String kind, String purchaseId, String from, String to, long cents) {
+        if (cents <= 0) {
+            throw new IllegalArgumentException("The amount must be more than zero, got " + cents);
+        }
         long movementId = db.sql("INSERT INTO movement (kind, purchase_id) VALUES (?, ?) RETURNING id")
                 .param(kind)
                 .param(purchaseId)

@@ -2,31 +2,43 @@ package onetap.posting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 @SpringBootTest
-@Testcontainers
+@Import(TestDatabase.class)
 class DatabaseTest {
-
-    // A throwaway PostgreSQL, started for this test and removed afterwards.
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18");
 
     @Autowired
     JdbcClient db;
+
+    @Autowired
+    DataSource dataSource;
 
     @Test
     void theServiceStartsAndCanUseTheDatabase() {
         String version = db.sql("SHOW server_version").query(String.class).single();
 
         assertThat(version).startsWith("18");
+    }
+
+    @Test
+    void theLedgerTablesAreCreatedOnStart() {
+        var tables = db.sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+                .query(String.class).list();
+
+        assertThat(tables).contains("account", "movement", "entry");
+    }
+
+    @Test
+    void theTablesScriptCanRunAgainOnARestart() {
+        // The service already ran it once on start. Any error here fails the test.
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
     }
 }

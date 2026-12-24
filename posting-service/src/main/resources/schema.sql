@@ -1,0 +1,30 @@
+-- Runs every time the service starts, so each statement must be safe to repeat.
+-- A table that already exists is left as it is. After changing one here, run
+-- docker compose down and then docker compose up to start with a new database.
+
+-- An entry can only point at an account listed here.
+CREATE TABLE IF NOT EXISTS account (
+    id TEXT PRIMARY KEY
+);
+
+-- Stands for everywhere outside our accounts. Deposits come from here, so its
+-- balance goes below zero.
+INSERT INTO account (id) VALUES ('outside') ON CONFLICT DO NOTHING;
+
+-- One row each time money moves. A purchase must have an id. A deposit has none.
+CREATE TABLE IF NOT EXISTS movement (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind        TEXT NOT NULL,
+    purchase_id TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (kind <> 'PURCHASE' OR purchase_id IS NOT NULL)
+);
+
+-- The two sides of a movement: minus for the account the money leaves,
+-- plus for the account it reaches. Whole cents, so nothing gets rounded.
+CREATE TABLE IF NOT EXISTS entry (
+    movement_id  BIGINT NOT NULL REFERENCES movement (id),
+    account_id   TEXT   NOT NULL REFERENCES account (id),
+    amount_cents BIGINT NOT NULL CHECK (amount_cents <> 0),
+    PRIMARY KEY (movement_id, account_id)
+);

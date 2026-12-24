@@ -20,6 +20,7 @@
     </properties>
 
     <modules>
+        <module>posting-service</module>
         <module>card-sender</module>
     </modules>
 </project>

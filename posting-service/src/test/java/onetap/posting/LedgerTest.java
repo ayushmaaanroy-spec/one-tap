@@ -23,8 +23,7 @@ class LedgerTest {
 
     @BeforeEach
     void startWithAnEmptyLedger() {
-        db.sql("TRUNCATE movement, entry").update();
-        db.sql("DELETE FROM account WHERE id <> 'outside'").update();
+        TestDatabase.clear(db);
         ledger.openAccount("alice");
         ledger.openAccount("coffee-shop");
     }

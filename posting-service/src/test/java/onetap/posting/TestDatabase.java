@@ -18,7 +18,7 @@ class TestDatabase {
 
     /** Tests can share a database, so each one that uses the ledger empties it first. */
     static void clear(JdbcClient db) {
-        db.sql("TRUNCATE movement, entry").update();
+        db.sql("TRUNCATE movement, entry, accepted_purchase").update();
         db.sql("DELETE FROM account WHERE id <> 'outside'").update();
     }
 }

@@ -28,3 +28,12 @@ CREATE TABLE IF NOT EXISTS entry (
     amount_cents BIGINT NOT NULL CHECK (amount_cents <> 0),
     PRIMARY KEY (movement_id, account_id)
 );
+
+-- One row for each purchase the fix has accepted. The primary key means the
+-- same id cannot be saved twice.
+CREATE TABLE IF NOT EXISTS accepted_purchase (
+    id       TEXT   PRIMARY KEY,
+    customer TEXT   NOT NULL,
+    shop     TEXT   NOT NULL,
+    cents    BIGINT NOT NULL
+);

@@ -4,7 +4,7 @@
 
 -- An entry can only point at an account listed here.
 CREATE TABLE IF NOT EXISTS account (
-    id TEXT PRIMARY KEY
+    id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 100)
 );
 
 -- Stands for everywhere outside our accounts. Deposits come from here, so its
@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS entry (
     amount_cents BIGINT NOT NULL CHECK (amount_cents <> 0),
     PRIMARY KEY (movement_id, account_id)
 );
+
+-- Balances are a sum over one account, so finding its entries must be fast.
+CREATE INDEX IF NOT EXISTS entry_account ON entry (account_id);
 
 -- One row for each purchase the fix has accepted. The primary key means the
 -- same id cannot be saved twice.

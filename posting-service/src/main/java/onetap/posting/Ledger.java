@@ -1,5 +1,6 @@
 package onetap.posting;
 
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -7,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Every movement of money is two entries that add up to zero. Entries are only ever added. */
 @Repository
 public class Ledger {
+
+    static final long LARGEST_AMOUNT_CENTS = 100_000_000;
 
     private final JdbcClient db;
 
@@ -16,6 +19,13 @@ public class Ledger {
 
     public void openAccount(String accountId) {
         db.sql("INSERT INTO account (id) VALUES (?)").param(accountId).update();
+    }
+
+    public boolean accountExists(String accountId) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM account WHERE id = ?)")
+                .param(accountId)
+                .query(Boolean.class)
+                .single();
     }
 
     @Transactional
@@ -37,10 +47,31 @@ public class Ledger {
                 .single();
     }
 
+    /** Everything that happened to this account, oldest first. */
+    public List<Movement> movements(String accountId) {
+        return db.sql("""
+                SELECT movement.id, kind, purchase_id, other.account_id AS other_account, mine.amount_cents AS cents
+                FROM entry mine
+                JOIN movement ON movement.id = mine.movement_id
+                JOIN entry other ON other.movement_id = mine.movement_id AND other.account_id <> mine.account_id
+                WHERE mine.account_id = ?
+                ORDER BY movement.id
+                """)
+                .param(accountId)
+                .query(Movement.class)
+                .list();
+    }
+
     // Three inserts. @Transactional on the callers means all three are saved, or none.
     private void move(String kind, String purchaseId, String from, String to, long cents) {
         if (cents <= 0) {
             throw new IllegalArgumentException("The amount must be more than zero, got " + cents);
+        }
+        if (cents > LARGEST_AMOUNT_CENTS) {
+            throw new IllegalArgumentException("The largest amount is one million dollars");
+        }
+        if (from.equals(to)) {
+            throw new IllegalArgumentException("Money cannot move from an account to itself");
         }
         long movementId = db.sql("INSERT INTO movement (kind, purchase_id) VALUES (?, ?) RETURNING id")
                 .param(kind)

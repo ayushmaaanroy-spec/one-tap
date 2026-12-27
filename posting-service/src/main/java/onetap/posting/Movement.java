@@ -1,5 +1,10 @@
 package onetap.posting;
 
-/** One movement of money, seen from one account. Minus cents means the money left it. */
-public record Movement(long id, String kind, String purchaseId, String otherAccount, long cents) {
+/**
+ * One movement of money, seen from one account. Minus cents means the money left it.
+ * BecauseOf is the charge behind a reversal. Undone means a later movement already put
+ * the money back.
+ */
+public record Movement(long id, String kind, String purchaseId, Long becauseOf, String otherAccount, long cents,
+        boolean undone) {
 }

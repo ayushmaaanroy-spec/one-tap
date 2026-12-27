@@ -1,0 +1,91 @@
+package onetap.posting;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Finds purchases that were charged more than once and puts the extra money back.
+ * It never deletes or edits anything. Each fix is a new movement the other way.
+ */
+@RestController
+public class Repair {
+
+    private final JdbcClient db;
+    private final Ledger ledger;
+
+    public Repair(JdbcClient db, Ledger ledger) {
+        this.db = db;
+        this.ledger = ledger;
+    }
+
+    /** The dry run. It lists what a real run would do, for one customer or for everyone. */
+    @GetMapping("/repair")
+    public List<Fix> dryRun(@RequestParam(required = false) String customer) {
+        List<Fix> fixes = new ArrayList<>();
+        for (String name : customersToCheck(customer)) {
+            fixes.addAll(findFixes(name));
+        }
+        return fixes;
+    }
+
+    /** The real run. If any part of it fails, none of it is saved. */
+    @PostMapping("/repair")
+    @Transactional
+    public List<Fix> run(@RequestParam(required = false) String customer) {
+        List<Fix> done = new ArrayList<>();
+        for (String name : customersToCheck(customer)) {
+            // Lock first, then look. A second repair has to wait, and then finds nothing left to do.
+            ledger.lock(name);
+            for (Fix fix : findFixes(name)) {
+                ledger.undo(fix);
+                done.add(fix);
+            }
+        }
+        return done;
+    }
+
+    private List<String> customersToCheck(String customer) {
+        if (customer != null) {
+            return List.of(customer);
+        }
+        return db.sql("""
+                SELECT DISTINCT account_id
+                FROM entry JOIN movement ON movement.id = entry.movement_id
+                WHERE kind = 'PURCHASE' AND amount_cents < 0
+                GROUP BY account_id, purchase_id
+                HAVING COUNT(*) > 1
+                ORDER BY account_id
+                """).query(String.class).list();
+    }
+
+    /** Every charge after the first one goes back, unless that was already done. */
+    private List<Fix> findFixes(String customer) {
+        List<Fix> fixes = new ArrayList<>();
+        Set<List<Object>> seen = new HashSet<>();
+
+        for (Movement movement : ledger.movements(customer)) {
+            boolean extraCharge = movement.kind().equals("PURCHASE") && isRepeat(movement, seen);
+            if (extraCharge && movement.cents() < 0 && !movement.undone()) {
+                fixes.add(new Fix("REVERSAL", movement.id(), movement.purchaseId(),
+                        movement.otherAccount(), customer, -movement.cents()));
+            }
+        }
+        return fixes;
+    }
+
+    /**
+     * The first charge for a purchase is real. Another one with the same id, shop and amount is
+     * a repeat. The same id with different details is not, so it is left for a person to look at.
+     */
+    private boolean isRepeat(Movement purchase, Set<List<Object>> seen) {
+        return !seen.add(List.of(purchase.purchaseId(), purchase.otherAccount(), purchase.cents()));
+    }
+}

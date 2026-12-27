@@ -12,12 +12,17 @@ CREATE TABLE IF NOT EXISTS account (
 INSERT INTO account (id) VALUES ('outside') ON CONFLICT DO NOTHING;
 
 -- One row each time money moves. A purchase must have an id. A deposit has none.
+-- A reversal points at the movement it undoes, in because_of. The UNIQUE line means
+-- that cannot happen twice.
 CREATE TABLE IF NOT EXISTS movement (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind        TEXT NOT NULL,
     purchase_id TEXT,
+    because_of  BIGINT REFERENCES movement (id),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CHECK (kind <> 'PURCHASE' OR purchase_id IS NOT NULL)
+    CHECK (kind <> 'PURCHASE' OR purchase_id IS NOT NULL),
+    CHECK (kind IN ('DEPOSIT', 'PURCHASE') OR because_of IS NOT NULL),
+    UNIQUE (kind, because_of)
 );
 
 -- The two sides of a movement: minus for the account the money leaves,

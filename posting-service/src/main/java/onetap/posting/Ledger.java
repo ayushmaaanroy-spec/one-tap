@@ -1,6 +1,7 @@
 package onetap.posting;
 
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,15 +29,33 @@ public class Ledger {
                 .single();
     }
 
+    /**
+     * Makes another repair of this account wait until the current transaction is over. It says
+     * NO KEY because a plain FOR UPDATE would also block every purchase on this account.
+     */
+    public void lock(String accountId) {
+        db.sql("SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE")
+                .param(accountId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new DataIntegrityViolationException("There is no account " + accountId));
+    }
+
     @Transactional
     public void deposit(String customer, long cents) {
-        move("DEPOSIT", null, "outside", customer, cents);
+        move("DEPOSIT", null, null, "outside", customer, cents);
     }
 
     /** Writes the purchase every time it is called. It does not look for repeats. */
     @Transactional
     public void purchase(String purchaseId, String customer, String shop, long cents) {
-        move("PURCHASE", purchaseId, customer, shop, cents);
+        move("PURCHASE", purchaseId, null, customer, shop, cents);
+    }
+
+    /** Puts money back by adding a movement. The database allows this only once for each movement. */
+    @Transactional
+    public void undo(Fix fix) {
+        move(fix.kind(), fix.purchaseId(), fix.movementId(), fix.from(), fix.to(), fix.cents());
     }
 
     /** The balance is not stored anywhere. It is always the sum of the account's entries. */
@@ -50,7 +69,10 @@ public class Ledger {
     /** Everything that happened to this account, oldest first. */
     public List<Movement> movements(String accountId) {
         return db.sql("""
-                SELECT movement.id, kind, purchase_id, other.account_id AS other_account, mine.amount_cents AS cents
+                SELECT movement.id, kind, purchase_id, because_of,
+                       other.account_id AS other_account, mine.amount_cents AS cents,
+                       EXISTS (SELECT 1 FROM movement later
+                               WHERE later.kind = 'REVERSAL' AND later.because_of = movement.id) AS undone
                 FROM entry mine
                 JOIN movement ON movement.id = mine.movement_id
                 JOIN entry other ON other.movement_id = mine.movement_id AND other.account_id <> mine.account_id
@@ -63,7 +85,7 @@ public class Ledger {
     }
 
     // Three inserts. @Transactional on the callers means all three are saved, or none.
-    private void move(String kind, String purchaseId, String from, String to, long cents) {
+    private void move(String kind, String purchaseId, Long becauseOf, String from, String to, long cents) {
         if (cents <= 0) {
             throw new IllegalArgumentException("The amount must be more than zero, got " + cents);
         }
@@ -73,9 +95,10 @@ public class Ledger {
         if (from.equals(to)) {
             throw new IllegalArgumentException("Money cannot move from an account to itself");
         }
-        long movementId = db.sql("INSERT INTO movement (kind, purchase_id) VALUES (?, ?) RETURNING id")
+        long movementId = db.sql("INSERT INTO movement (kind, purchase_id, because_of) VALUES (?, ?, ?) RETURNING id")
                 .param(kind)
                 .param(purchaseId)
+                .param(becauseOf)
                 .query(Long.class)
                 .single();
         addEntry(movementId, from, -cents);

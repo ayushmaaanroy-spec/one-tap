@@ -1,13 +1,16 @@
 package onetap.posting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -18,6 +21,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -41,6 +45,9 @@ class RepairTest {
 
     @Autowired
     RestTestClient http;
+
+    @Autowired
+    TransactionTemplate transaction;
 
     @BeforeEach
     void aliceStartsWithTwentyDollars() {
@@ -161,6 +168,42 @@ class RepairTest {
         http.post().uri("/repair?customer=bob").exchange().expectStatus().isOk();
         assertThat(ledger.balance("bob")).isEqualTo(2000 - 450);
         assertThat(ledger.balance("alice")).isEqualTo(2000 - 900);
+    }
+
+    @Test
+    @Disabled("Bug 1 in BUGS.md")
+    void aRepairedCustomerDoesNotWaitForTheOthers() throws Exception {
+        ledger.openAccount("bob");
+        ledger.deposit("bob", 2000);
+        Purchase bobsCoffee = new Purchase("p2", "bob", "coffee-shop", 450);
+        for (Purchase purchase : List.of(COFFEE, COFFEE, bobsCoffee, bobsCoffee)) {
+            bug.charge(purchase);
+        }
+
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            transaction.executeWithoutResult(status -> {
+                ledger.lock("bob"); // Bob is busy, so the repair gets stuck at him.
+                threads.submit(() -> repair.run(null));
+                var alice = threads.submit(() -> {
+                    while (ledger.balance("alice") != 2000 - 450) {
+                        Thread.sleep(10);
+                    }
+                    ledger.purchase("p3", "alice", "coffee-shop", 100);
+                    return null;
+                });
+                assertThatCode(() -> alice.get(5, TimeUnit.SECONDS)).doesNotThrowAnyException();
+            });
+        }
+
+        assertThat(ledger.balance("alice")).isEqualTo(2000 - 450 - 100);
+        assertThat(ledger.balance("bob")).isEqualTo(2000 - 450);
+    }
+
+    @Test
+    @Disabled("Bug 4 in BUGS.md")
+    void aCustomerWhoDoesNotExistIsRefusedByTheDryRunToo() {
+        http.get().uri("/repair?customer=alicia").exchange().expectStatus().isBadRequest();
+        http.post().uri("/repair?customer=alicia").exchange().expectStatus().isBadRequest();
     }
 
     @Test

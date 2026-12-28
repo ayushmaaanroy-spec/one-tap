@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -94,6 +95,45 @@ class AccountsTest {
         // None of those used up the id.
         buy("p1", "alice", "coffee-shop", "450").expectStatus().isOk();
         assertThat(balance("alice")).isEqualTo(150);
+    }
+
+    @Test
+    @Disabled("Bug 2 in BUGS.md")
+    void theLedgersOwnAccountsCannotBuyOrSell() {
+        buy("p1", "outside", "alice", "1000").expectStatus().isBadRequest();
+        buy("p2", "fees", "alice", "1000").expectStatus().isBadRequest();
+        buy("p3", "alice", "fees", "100").expectStatus().isBadRequest();
+        buy("p4", "alice", "outside", "100").expectStatus().isBadRequest();
+
+        assertThat(balance("alice")).isEqualTo(600);
+        assertThat(balance("fees")).isZero();
+    }
+
+    @Test
+    @Disabled("Bug 3 in BUGS.md")
+    void halfAnEmojiDoesNotBecomeSomebodyElsesName() {
+        open("bob?", 1000).expectStatus().isCreated();
+
+        // A name that was cut off in the middle of an emoji.
+        buy("p1", "bob\\ud83d", "coffee-shop", "450").expectStatus().isBadRequest();
+        buy("p2\\ud83d", "alice", "coffee-shop", "450").expectStatus().isBadRequest();
+        // A whole one is fine.
+        buy("p3\\ud83d\\ude00", "alice", "coffee-shop", "450").expectStatus().isOk();
+        buy("p3\\ud83d\\ude00", "alice", "coffee-shop", "450").expectStatus().isOk();
+
+        assertThat(ledger.balance("bob?")).isEqualTo(1000);
+        assertThat(balance("alice")).isEqualTo(150);
+    }
+
+    @Test
+    @Disabled("Bug 5 in BUGS.md")
+    void anAccountThatCouldNotBeUsedLaterIsNotOpened() {
+        open("a/b", 1000).expectStatus().isBadRequest();
+        open("a\\b", 1000).expectStatus().isBadRequest();
+        // This emoji is two characters in a purchase, but one in the database.
+        open("\uD83D\uDE00".repeat(51), 1000).expectStatus().isBadRequest();
+        open("\uD83D\uDE00".repeat(50), 1000).expectStatus().isCreated();
+        open(null, 1000).expectStatus().isBadRequest();
     }
 
     private RestTestClient.ResponseSpec open(String id, long openingCents) {

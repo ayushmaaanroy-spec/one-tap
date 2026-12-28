@@ -10,7 +10,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -171,7 +170,6 @@ class RepairTest {
     }
 
     @Test
-    @Disabled("Bug 1 in BUGS.md")
     void aRepairedCustomerDoesNotWaitForTheOthers() throws Exception {
         ledger.openAccount("bob");
         ledger.deposit("bob", 2000);
@@ -200,7 +198,6 @@ class RepairTest {
     }
 
     @Test
-    @Disabled("Bug 4 in BUGS.md")
     void aCustomerWhoDoesNotExistIsRefusedByTheDryRunToo() {
         http.get().uri("/repair?customer=alicia").exchange().expectStatus().isBadRequest();
         http.post().uri("/repair?customer=alicia").exchange().expectStatus().isBadRequest();

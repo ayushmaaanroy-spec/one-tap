@@ -5,7 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,10 +21,12 @@ public class Repair {
 
     private final JdbcClient db;
     private final Ledger ledger;
+    private final TransactionTemplate transaction;
 
-    public Repair(JdbcClient db, Ledger ledger) {
+    public Repair(JdbcClient db, Ledger ledger, TransactionTemplate transaction) {
         this.db = db;
         this.ledger = ledger;
+        this.transaction = transaction;
     }
 
     /** The dry run. It lists what a real run would do, for one customer or for everyone. */
@@ -37,24 +39,32 @@ public class Repair {
         return fixes;
     }
 
-    /** The real run. If any part of it fails, none of it is saved. */
+    /**
+     * The real run. Every customer is a transaction of their own, so nobody has to wait for the others.
+     * If it fails halfway, the customers before that are repaired, and another run does the rest.
+     */
     @PostMapping("/repair")
-    @Transactional
     public List<Fix> run(@RequestParam(required = false) String customer) {
         List<Fix> done = new ArrayList<>();
         for (String name : customersToCheck(customer)) {
-            // Lock first, then look. A second repair has to wait, and then finds nothing left to do.
-            ledger.lock(name);
-            for (Fix fix : findFixes(name)) {
-                ledger.undo(fix);
-                done.add(fix);
-            }
+            done.addAll(transaction.execute(status -> repairOne(name)));
         }
         return done;
     }
 
+    private List<Fix> repairOne(String customer) {
+        // Lock first, then look. A second repair has to wait, and then finds nothing left to do.
+        ledger.lock(customer);
+        List<Fix> fixes = findFixes(customer);
+        fixes.forEach(ledger::undo);
+        return fixes;
+    }
+
     private List<String> customersToCheck(String customer) {
         if (customer != null) {
+            if (!ledger.accountExists(customer)) {
+                throw new IllegalArgumentException("That customer does not exist");
+            }
             return List.of(customer);
         }
         return db.sql("""

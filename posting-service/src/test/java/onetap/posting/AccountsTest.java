@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -98,7 +97,6 @@ class AccountsTest {
     }
 
     @Test
-    @Disabled("Bug 2 in BUGS.md")
     void theLedgersOwnAccountsCannotBuyOrSell() {
         buy("p1", "outside", "alice", "1000").expectStatus().isBadRequest();
         buy("p2", "fees", "alice", "1000").expectStatus().isBadRequest();
@@ -110,7 +108,6 @@ class AccountsTest {
     }
 
     @Test
-    @Disabled("Bug 3 in BUGS.md")
     void halfAnEmojiDoesNotBecomeSomebodyElsesName() {
         open("bob?", 1000).expectStatus().isCreated();
 
@@ -126,7 +123,6 @@ class AccountsTest {
     }
 
     @Test
-    @Disabled("Bug 5 in BUGS.md")
     void anAccountThatCouldNotBeUsedLaterIsNotOpened() {
         open("a/b", 1000).expectStatus().isBadRequest();
         open("a\\b", 1000).expectStatus().isBadRequest();

@@ -32,6 +32,11 @@ public class Accounts {
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public void open(@RequestBody NewAccount account) {
+        // The web server refuses an address with a slash in the name, so nobody could look at the account.
+        if (account.id() == null || account.id().contains("/") || account.id().contains("\\")) {
+            throw new IllegalArgumentException("An account needs a name without / or \\");
+        }
+        Purchase.checkName(account.id());
         ledger.openAccount(account.id());
         if (account.openingCents() != 0) {
             ledger.deposit(account.id(), account.openingCents());

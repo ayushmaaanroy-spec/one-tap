@@ -1,6 +1,7 @@
 package onetap.posting;
 
 import java.util.List;
+import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,6 +13,9 @@ public class Ledger {
 
     static final long OVERDRAFT_FEE_CENTS = 500;
     static final long LARGEST_AMOUNT_CENTS = 100_000_000;
+
+    // The two accounts that schema.sql opens. Only deposits and fees may use them.
+    private static final Set<String> OWN_ACCOUNTS = Set.of("outside", "fees");
 
     private final JdbcClient db;
 
@@ -56,6 +60,9 @@ public class Ledger {
      */
     @Transactional
     public void purchase(String purchaseId, String customer, String shop, long cents) {
+        if (OWN_ACCOUNTS.contains(customer) || OWN_ACCOUNTS.contains(shop)) {
+            throw new IllegalArgumentException("The accounts outside and fees cannot buy or sell");
+        }
         lock(customer);
         long purchase = move("PURCHASE", purchaseId, null, customer, shop, cents);
         if (balance(customer) < 0) {

@@ -23,4 +23,9 @@ class DemoIsOffTest {
                 .exchange()
                 .expectStatus().isNotFound();
     }
+
+    @Test
+    void withoutTheDemoProfileNobodyCanStartAnOutage() {
+        http.post().uri("/demo/outage?slowSeconds=0&downSeconds=60").exchange().expectStatus().isNotFound();
+    }
 }

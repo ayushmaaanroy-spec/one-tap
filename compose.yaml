@@ -7,3 +7,34 @@ services:
       POSTGRES_PASSWORD: onetap
     ports:
       - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: pg_isready -U onetap -h localhost
+      interval: 2s
+      retries: 15
+
+  posting-service:
+    build:
+      context: .
+      args:
+        SERVICE: posting-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/onetap
+      # Also turns on the bug, for the side by side page.
+      SPRING_PROFILES_ACTIVE: demo
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  card-sender:
+    build:
+      context: .
+      args:
+        SERVICE: card-sender
+    environment:
+      POSTING_URL: http://posting-service:8081
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - posting-service

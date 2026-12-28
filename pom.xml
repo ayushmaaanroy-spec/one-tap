@@ -22,5 +22,6 @@
     <modules>
         <module>posting-service</module>
         <module>card-sender</module>
+        <module>load-test</module>
     </modules>
 </project>

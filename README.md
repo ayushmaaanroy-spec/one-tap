@@ -56,6 +56,27 @@ The bug is still in the code on purpose, in
 [DoubleChargeDemo.java](posting-service/src/main/java/onetap/posting/DoubleChargeDemo.java). It only
 exists when the service runs with the `demo` profile, which `compose.yaml` turns on.
 
+## Load test
+
+`load-test` is a third, small Spring Boot program. It sends 10,000 purchases, each one twice, 32
+messages at a time, and then checks how much the shop was paid. It tests each side three times.
+These are the middle runs, on a laptop with an AMD Ryzen 7 5800H and 16 GB of memory. The services,
+the database and the test all ran on that laptop.
+
+|                 | Messages per second | 50% within | 95% within | 99% within | Purchases charged twice |
+|-----------------|--------------------:|-----------:|-----------:|-----------:|------------------------:|
+| Without the fix |               1,543 |    20.4 ms |    27.5 ms |    33.4 ms |                  10,000 |
+| With the fix    |               1,851 |    17.1 ms |    24.0 ms |    30.2 ms |                       0 |
+
+The last column was the same in all three runs. The side with the fix also has less to do, because it
+moves no money for the second copy of a message.
+
+With `docker compose up` still running:
+
+```
+./mvnw -pl load-test spring-boot:run
+```
+
 ## Tests
 
 You need Java 21, and Docker running. The tests start their own PostgreSQL.

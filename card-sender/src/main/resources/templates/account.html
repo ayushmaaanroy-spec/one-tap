@@ -1,0 +1,18 @@
+<!-- One account: its balance and its statement. -->
+<div th:fragment="account(lines)">
+    <p class="balance" th:text="${lines.getLast().balance()}"
+       th:classappend="${lines.getLast().balance().startsWith('-')} ? 'below-zero'"></p>
+    <table>
+        <thead>
+        <tr><th>Movement</th><th>Id</th><th>Amount</th><th>Balance</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="line : ${lines}" th:classappend="${line.mistake()} ? 'mistake'">
+            <td th:text="${line.text()}"></td>
+            <td class="id" th:text="${line.purchase()}"></td>
+            <td th:text="${line.amount()}"></td>
+            <td th:text="${line.balance()}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,75 @@
+:root {
+    --ink: #17202a;
+    --soft: #5b6673;
+    --line: #d9dee4;
+    --page: #eef1f4;
+    --sheet: #ffffff;
+    --bad: #b3261e;
+    --bad-tint: #fdecea;
+    --good: #1b6e43;
+    --action: #17202a;
+    --on-action: #ffffff;
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ink: #e8ecf0;
+        --soft: #9aa6b2;
+        --line: #333d48;
+        --page: #12171c;
+        --sheet: #1b2229;
+        --bad: #ff8a80;
+        --bad-tint: #3a2020;
+        --good: #6fcf97;
+        --action: #e8ecf0;
+        --on-action: #12171c;
+    }
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 4rem;
+    background: var(--page);
+    color: var(--ink);
+    font: 1rem/1.5 system-ui, sans-serif;
+}
+
+h1 { font-size: 1.75rem; letter-spacing: -0.02em; }
+h2 { font-size: 1rem; }
+header p { color: var(--soft); }
+
+.buy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    margin: 1.75rem 0;
+}
+
+a { color: var(--soft); }
+
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.25rem; align-items: start; }
+
+section {
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--good);
+    border-radius: 6px;
+    background: var(--sheet);
+}
+
+section.bug { border-top-color: var(--bad); }
+
+.balance { margin-top: 0.4rem; font-size: 2.75rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.below-zero { color: var(--bad); }
+
+table { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+th { color: var(--soft); font-weight: 500; }
+th, td { padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--line); text-align: left; }
+th:nth-child(n + 3), td:nth-child(n + 3) { text-align: right; white-space: nowrap; }
+.id { color: var(--soft); font-family: ui-monospace, monospace; }
+.mistake td { background: var(--bad-tint); color: var(--bad); }

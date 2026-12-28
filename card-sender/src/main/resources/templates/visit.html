@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>one-tap</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header>
+    <h1>one-tap</h1>
+    <p>When a reply gets lost, the payment message is sent again. Alice should still pay once.</p>
+</header>
+
+<p class="buy"><a href="/">Start again</a></p>
+
+<main>
+    <section class="bug">
+        <h2>Without the fix</h2>
+        <div th:replace="~{account :: account(${bug})}"></div>
+    </section>
+
+    <section class="fix">
+        <h2>With the fix</h2>
+        <div th:replace="~{account :: account(${fix})}"></div>
+    </section>
+</main>
+</body>
+</html>

@@ -7,7 +7,9 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 
@@ -20,6 +22,7 @@ class FakePostingService {
     final List<String> messages = new CopyOnWriteArrayList<>();
     final List<Long> arrivedAtNanos = new CopyOnWriteArrayList<>();
     private final Queue<Integer> answers = new ArrayDeque<>();
+    private final Map<String, String> pages = new ConcurrentHashMap<>();
     private final HttpServer server;
 
     FakePostingService() {
@@ -45,6 +48,11 @@ class FakePostingService {
         answers.addAll(List.of(statuses));
     }
 
+    /** Every request to this address gets this JSON. */
+    void willShow(String address, String json) {
+        pages.put(address, json);
+    }
+
     private synchronized void answer(HttpExchange exchange) throws IOException {
         arrivedAtNanos.add(System.nanoTime());
         String body = new String(exchange.getRequestBody().readAllBytes());
@@ -53,7 +61,10 @@ class FakePostingService {
         if (status == NO_REPLY) {
             return;
         }
-        exchange.sendResponseHeaders(status, -1);
+        byte[] json = pages.getOrDefault(exchange.getRequestURI().toString(), "").getBytes();
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, 0);
+        exchange.getResponseBody().write(json);
         exchange.close();
     }
 }

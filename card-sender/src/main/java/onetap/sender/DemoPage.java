@@ -6,13 +6,14 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * The web page. It shows two accounts side by side, one behind the bug and one behind the fix.
+ * The web page. It buys the same coffee through the bug and through the fix, side by side.
  * Every visit gets two new accounts, because nothing in the ledger is ever deleted.
  */
 @Controller
@@ -20,14 +21,26 @@ public class DemoPage {
 
     private static final String SHOP = "coffee-shop";
     private static final long OPENING_CENTS = 600;
+    private static final long COFFEE_CENTS = 450;
 
     record NewAccount(String id, long openingCents) {
     }
 
-    private final RestClient postingService;
+    /** One line of the repair plan. */
+    record Fix(String kind, String purchaseId, long cents) {
 
-    public DemoPage(RestClient postingService) {
+        public String text() {
+            String what = kind.equals("REVERSAL") ? "Put back the extra coffee" : "Refund the overdraft fee";
+            return what + ", " + StatementLine.dollars(cents);
+        }
+    }
+
+    private final RestClient postingService;
+    private final CardSender cardSender;
+
+    public DemoPage(RestClient postingService, CardSender cardSender) {
         this.postingService = postingService;
+        this.cardSender = cardSender;
     }
 
     @GetMapping("/")
@@ -41,11 +54,36 @@ public class DemoPage {
     }
 
     @GetMapping("/visit")
-    public String visit(@RequestParam String id, Model model) {
+    public String visit(@RequestParam String id, @RequestParam(defaultValue = "false") boolean check, Model model) {
         model.addAttribute("id", id);
+        // The id is part of the page, so a second click on the same button is the same purchase.
+        model.addAttribute("purchaseId", UUID.randomUUID().toString());
         model.addAttribute("bug", statement(bugAccount(id)));
         model.addAttribute("fix", statement(fixAccount(id)));
+        if (check) {
+            model.addAttribute("plan", dryRun(bugAccount(id)));
+        }
         return "visit";
+    }
+
+    @PostMapping("/buy")
+    public String buy(@RequestParam String id, @RequestParam String purchaseId, @RequestParam int loseReplies,
+            RedirectAttributes next) throws InterruptedException {
+        var bug = cardSender.send(new Order(purchaseId, bugAccount(id), SHOP, COFFEE_CENTS, loseReplies, true));
+        var fix = cardSender.send(new Order(purchaseId, fixAccount(id), SHOP, COFFEE_CENTS, loseReplies, false));
+        next.addAttribute("id", id);
+        // Flash attributes are shown once, on the page this redirects to.
+        next.addFlashAttribute("loseReplies", loseReplies);
+        next.addFlashAttribute("bugResult", bug.getBody());
+        next.addFlashAttribute("fixResult", fix.getBody());
+        return "redirect:/visit";
+    }
+
+    @PostMapping("/repair")
+    public String repair(@RequestParam String id, RedirectAttributes next) {
+        postingService.post().uri("/repair?customer={account}", bugAccount(id)).retrieve().toBodilessEntity();
+        next.addAttribute("id", id);
+        return "redirect:/visit";
     }
 
     private void openTheShop() {
@@ -63,6 +101,11 @@ public class DemoPage {
     private List<StatementLine> statement(String account) {
         return StatementLine.from(postingService.get().uri("/accounts/{id}/movements", account)
                 .retrieve().body(new ParameterizedTypeReference<List<StatementLine.Movement>>() { }));
+    }
+
+    private List<Fix> dryRun(String account) {
+        return postingService.get().uri("/repair?customer={account}", account)
+                .retrieve().body(new ParameterizedTypeReference<List<Fix>>() { });
     }
 
     private static String bugAccount(String visit) {

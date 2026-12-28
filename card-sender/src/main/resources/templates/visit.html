@@ -13,17 +13,46 @@
     <p>When a reply gets lost, the payment message is sent again. Alice should still pay once.</p>
 </header>
 
-<p class="buy"><a href="/">Start again</a></p>
+<form class="buy" method="post" action="/buy">
+    <input type="hidden" name="id" th:value="${id}">
+    <input type="hidden" name="purchaseId" th:value="${purchaseId}">
+    <fieldset>
+        <legend>Replies to lose</legend>
+        <label th:each="n : ${ {0, 1, 2, 5} }">
+            <input type="radio" name="loseReplies" th:value="${n}" th:checked="${n == (loseReplies ?: 1)}">
+            <span th:text="${n == 5} ? 'All 5' : ${n}"></span>
+        </label>
+    </fieldset>
+    <button>Buy a coffee, $4.50</button>
+    <a href="/">Start again</a>
+</form>
 
 <main>
     <section class="bug">
         <h2>Without the fix</h2>
-        <div th:replace="~{account :: account(${bug})}"></div>
+        <div th:replace="~{account :: account(${bug}, ${bugResult})}"></div>
+
+        <div class="repair">
+            <h3>Repair job</h3>
+            <p th:if="${plan == null}">Looks for extra charges and puts the money back. The dry run only looks.</p>
+            <p th:if="${plan != null and plan.isEmpty()}">The dry run found nothing to put back.</p>
+            <ul th:if="${plan != null and !plan.isEmpty()}">
+                <li th:each="fix : ${plan}" th:text="${fix.text()}"></li>
+            </ul>
+            <form th:if="${plan == null or plan.isEmpty()}" method="get" action="/visit">
+                <input type="hidden" name="id" th:value="${id}">
+                <button class="quiet" name="check" value="true">Dry run</button>
+            </form>
+            <form th:if="${plan != null and !plan.isEmpty()}" method="post" action="/repair">
+                <input type="hidden" name="id" th:value="${id}">
+                <button>Put the money back</button>
+            </form>
+        </div>
     </section>
 
     <section class="fix">
         <h2>With the fix</h2>
-        <div th:replace="~{account :: account(${fix})}"></div>
+        <div th:replace="~{account :: account(${fix}, ${fixResult})}"></div>
     </section>
 </main>
 </body>

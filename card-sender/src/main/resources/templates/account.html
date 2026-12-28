@@ -1,7 +1,14 @@
-<!-- One account: its balance and its statement. -->
-<div th:fragment="account(lines)">
+<!-- One account: its balance, what the last purchase did, and its statement. -->
+<div th:fragment="account(lines, result)">
     <p class="balance" th:text="${lines.getLast().balance()}"
        th:classappend="${lines.getLast().balance().startsWith('-')} ? 'below-zero'"></p>
+    <p class="result">
+        <th:block th:if="${result == null}">Alice's balance</th:block>
+        <th:block th:if="${result != null}">
+            <span th:text="${result.messagesSent() == 1} ? '1 message sent.' : ${result.messagesSent()} + ' messages sent.'"></span>
+            <span th:text="${result.confirmed()} ? 'The last reply arrived.' : 'No reply arrived, so the sender cannot tell if she paid.'"></span>
+        </th:block>
+    </p>
     <table>
         <thead>
         <tr><th>Movement</th><th>Id</th><th>Amount</th><th>Balance</th></tr>

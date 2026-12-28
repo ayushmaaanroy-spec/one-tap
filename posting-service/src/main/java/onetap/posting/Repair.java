@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Finds purchases that were charged more than once and puts the extra money back.
+ * Finds purchases that were charged more than once and puts the extra money back,
+ * with any overdraft fee the extra charge caused.
  * It never deletes or edits anything. Each fix is a new movement the other way.
  */
 @RestController
@@ -66,15 +67,34 @@ public class Repair {
                 """).query(String.class).list();
     }
 
-    /** Every charge after the first one goes back, unless that was already done. */
+    /**
+     * Goes through everything that happened to the customer, and works out the balance they
+     * would have had if each purchase had been charged once. After an extra charge, a fee is
+     * only fair if that balance was below zero too. So a fee on a later purchase can also be
+     * refunded.
+     */
     private List<Fix> findFixes(String customer) {
         List<Fix> fixes = new ArrayList<>();
         Set<List<Object>> seen = new HashSet<>();
+        Set<Long> extraCharges = new HashSet<>();
+        long fairBalance = 0;
 
         for (Movement movement : ledger.movements(customer)) {
-            boolean extraCharge = movement.kind().equals("PURCHASE") && isRepeat(movement, seen);
-            if (extraCharge && movement.cents() < 0 && !movement.undone()) {
-                fixes.add(new Fix("REVERSAL", movement.id(), movement.purchaseId(),
+            String kind = movement.kind();
+            if (kind.equals("REVERSAL") || kind.equals("FEE_REFUND")) {
+                continue; // It puts back money that was never counted in the fair balance.
+            }
+            boolean extraCharge = kind.equals("PURCHASE") && isRepeat(movement, seen);
+            if (extraCharge) {
+                extraCharges.add(movement.id());
+            }
+            boolean unfairFee = kind.equals("OVERDRAFT_FEE") && !extraCharges.isEmpty()
+                    && (fairBalance >= 0 || extraCharges.contains(movement.becauseOf()));
+
+            if (!extraCharge && !unfairFee) {
+                fairBalance += movement.cents();
+            } else if (movement.cents() < 0 && !movement.undone()) {
+                fixes.add(new Fix(extraCharge ? "REVERSAL" : "FEE_REFUND", movement.id(), movement.purchaseId(),
                         movement.otherAccount(), customer, -movement.cents()));
             }
         }

@@ -51,9 +51,10 @@ class DoubleChargeDemoTest {
         send(coffee);
         send(coffee);
 
-        assertThat(ledger.balance("alice")).isEqualTo(-300);
+        // $6.00 minus two coffees is -$3.00, and going below zero costs another $5.00.
+        assertThat(ledger.balance("alice")).isEqualTo(-800);
         assertThat(ledger.balance("coffee-shop")).isEqualTo(900);
-        assertThat(db.sql("SELECT COUNT(*) FROM movement WHERE purchase_id = 'p1'")
+        assertThat(db.sql("SELECT COUNT(*) FROM movement WHERE kind = 'PURCHASE' AND purchase_id = 'p1'")
                 .query(Long.class).single()).isEqualTo(2);
     }
 
@@ -64,6 +65,15 @@ class DoubleChargeDemoTest {
         send(coffee);
 
         assertThat(db.sql("SELECT SUM(amount_cents) FROM entry").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void aMessageWithoutACustomerOrShopIsRefused() {
+        http.post().uri("/demo/double-charge").contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"id": "p1", "cents": 450}
+                        """)
+                .exchange().expectStatus().isBadRequest();
     }
 
     @Test

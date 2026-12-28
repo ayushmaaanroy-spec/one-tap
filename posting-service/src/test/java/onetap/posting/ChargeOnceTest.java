@@ -126,7 +126,7 @@ class ChargeOnceTest {
 
         // Either one can arrive first. The three messages that disagree with it are refused.
         assertThat(refused).isEqualTo(3);
-        assertThat(ledger.balance("alice")).isIn(600L - 450, 600L - 999);
+        assertThat(ledger.balance("alice")).isIn(600L - 450, 600L - 999 - Ledger.OVERDRAFT_FEE_CENTS);
     }
 
     @Test

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class Ledger {
 
+    static final long OVERDRAFT_FEE_CENTS = 500;
     static final long LARGEST_AMOUNT_CENTS = 100_000_000;
 
     private final JdbcClient db;
@@ -30,8 +31,10 @@ public class Ledger {
     }
 
     /**
-     * Makes another repair of this account wait until the current transaction is over. It says
-     * NO KEY because a plain FOR UPDATE would also block every purchase on this account.
+     * Makes this account's other purchases, deposits and repairs wait until the current
+     * transaction is over. Money that a shop receives does not wait, so a busy shop stays fast.
+     * That is why it says NO KEY: a plain FOR UPDATE would block the shop's side as well, and two
+     * accounts that buy from each other could then wait for each other forever.
      */
     public void lock(String accountId) {
         db.sql("SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE")
@@ -43,13 +46,21 @@ public class Ledger {
 
     @Transactional
     public void deposit(String customer, long cents) {
+        lock(customer);
         move("DEPOSIT", null, null, "outside", customer, cents);
     }
 
-    /** Writes the purchase every time it is called. It does not look for repeats. */
+    /**
+     * Writes the purchase every time it is called. It does not look for repeats.
+     * If it leaves the customer below zero, they also pay an overdraft fee.
+     */
     @Transactional
     public void purchase(String purchaseId, String customer, String shop, long cents) {
-        move("PURCHASE", purchaseId, null, customer, shop, cents);
+        lock(customer);
+        long purchase = move("PURCHASE", purchaseId, null, customer, shop, cents);
+        if (balance(customer) < 0) {
+            move("OVERDRAFT_FEE", purchaseId, purchase, customer, "fees", OVERDRAFT_FEE_CENTS);
+        }
     }
 
     /** Puts money back by adding a movement. The database allows this only once for each movement. */
@@ -72,7 +83,8 @@ public class Ledger {
                 SELECT movement.id, kind, purchase_id, because_of,
                        other.account_id AS other_account, mine.amount_cents AS cents,
                        EXISTS (SELECT 1 FROM movement later
-                               WHERE later.kind = 'REVERSAL' AND later.because_of = movement.id) AS undone
+                               WHERE later.kind IN ('REVERSAL', 'FEE_REFUND')
+                               AND later.because_of = movement.id) AS undone
                 FROM entry mine
                 JOIN movement ON movement.id = mine.movement_id
                 JOIN entry other ON other.movement_id = mine.movement_id AND other.account_id <> mine.account_id
@@ -85,7 +97,7 @@ public class Ledger {
     }
 
     // Three inserts. @Transactional on the callers means all three are saved, or none.
-    private void move(String kind, String purchaseId, Long becauseOf, String from, String to, long cents) {
+    private long move(String kind, String purchaseId, Long becauseOf, String from, String to, long cents) {
         if (cents <= 0) {
             throw new IllegalArgumentException("The amount must be more than zero, got " + cents);
         }
@@ -103,6 +115,7 @@ public class Ledger {
                 .single();
         addEntry(movementId, from, -cents);
         addEntry(movementId, to, cents);
+        return movementId;
     }
 
     private void addEntry(long movementId, String accountId, long cents) {

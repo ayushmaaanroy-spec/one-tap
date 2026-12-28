@@ -7,13 +7,13 @@ CREATE TABLE IF NOT EXISTS account (
     id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 100)
 );
 
--- Stands for everywhere outside our accounts. Deposits come from here, so its
--- balance goes below zero.
-INSERT INTO account (id) VALUES ('outside') ON CONFLICT DO NOTHING;
+-- Outside stands for everywhere that is not one of our accounts. Deposits come from
+-- there, so its balance goes below zero. Overdraft fees are paid into fees.
+INSERT INTO account (id) VALUES ('outside'), ('fees') ON CONFLICT DO NOTHING;
 
 -- One row each time money moves. A purchase must have an id. A deposit has none.
--- A reversal points at the movement it undoes, in because_of. The UNIQUE line means
--- that cannot happen twice.
+-- A fee points at its purchase, and a reversal or refund points at the movement it
+-- undoes, in because_of. The UNIQUE line means none of them can happen twice.
 CREATE TABLE IF NOT EXISTS movement (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind        TEXT NOT NULL,

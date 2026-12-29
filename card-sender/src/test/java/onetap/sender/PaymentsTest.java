@@ -1,8 +1,12 @@
 package onetap.sender;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
+import onetap.sender.Balances.Balance;
 import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.Queued;
 import onetap.sender.SavedQueue.State;
@@ -19,7 +23,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-/** Paying over HTTP, with the queue checked by itself as usual. */
+/** Paying and asking for a balance over HTTP, with the queue checked by itself as usual. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "posting.timeout=300ms")
 @AutoConfigureRestTestClient
 @ActiveProfiles("demo")
@@ -48,8 +52,11 @@ class PaymentsTest {
 
     @BeforeEach
     void nothingIsSaved() {
-        db.sql("TRUNCATE sender.queued_purchase").update();
+        db.sql("TRUNCATE sender.queued_purchase, sender.saved_balance").update();
         POSTING.willAnswer();
+        POSTING.willShow("/accounts/alice", """
+                {"id": "alice", "cents": 150}
+                """);
         breaker.answered();
         protection.use(EnumSet.allOf(Part.class));
     }
@@ -105,12 +112,117 @@ class PaymentsTest {
     }
 
     @Test
+    void aBalanceIsLiveWhenThePostingServiceAnswers() {
+        Balance balance = balance();
+
+        assertThat(balance.cents()).isEqualTo(150);
+        assertThat(balance.live()).isTrue();
+        assertThat(balance.at()).isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.SECONDS));
+    }
+
+    @Test
+    void duringAnOutageItIsTheLastSavedOneWithItsTime() {
+        Balance before = balance();
+        POSTING.willAnswer(503);
+
+        Balance during = balance();
+
+        assertThat(during.cents()).isEqualTo(150);
+        assertThat(during.live()).isFalse();
+        assertThat(during.at()).isCloseTo(before.at(), within(1, ChronoUnit.MILLIS));
+    }
+
+    @Test
+    void aNewerBalanceReplacesTheSavedOne() {
+        balance();
+        POSTING.willShow("/accounts/alice", """
+                {"id": "alice", "cents": -300}
+                """);
+        balance();
+        POSTING.willAnswer(503);
+
+        assertThat(balance().cents()).isEqualTo(-300);
+    }
+
+    /** Two answers can arrive in the wrong order. */
+    @Test
+    void anOlderBalanceDoesNotReplaceANewerOne() {
+        saveBalance("alice", 999, "1 minute");
+        balance();
+        POSTING.willAnswer(503);
+
+        assertThat(balance().cents()).isEqualTo(999);
+    }
+
+    @Test
+    void withoutASavedBalanceItSaysThatItCannotTell() {
+        saveBalance("bob", 999, "0 minutes");
+        POSTING.willAnswer(503);
+        http.get().uri("/balance/alice").exchange().expectStatus().isEqualTo(503);
+    }
+
+    @Test
+    void anAccountThatDoesNotExistIsNotAnOutage() {
+        balance();
+        POSTING.willAnswer(404);
+
+        http.get().uri("/balance/alice").exchange().expectStatus().isNotFound();
+    }
+
+    /** "No such account" is an answer too, so the service is back. */
+    @Test
+    void anAccountThatDoesNotExistAlsoOpensTheWayAgain() {
+        for (int i = 0; i < CircuitBreaker.FAILURES_IN_A_ROW; i++) {
+            breaker.failed(CircuitBreaker.now() - CircuitBreaker.TEST_EVERY_MILLIS);
+        }
+        POSTING.willAnswer(404);
+        http.get().uri("/balance/alice").exchange().expectStatus().isNotFound();
+
+        assertThat(balance().live()).isTrue();
+    }
+
+    @Test
+    void whileTheCircuitBreakerIsOpenTheSavedBalanceIsShownWithoutAsking() {
+        balance();
+        for (int i = 0; i < CircuitBreaker.FAILURES_IN_A_ROW; i++) {
+            breaker.failed(CircuitBreaker.now() + 60_000);
+        }
+
+        assertThat(balance().live()).isFalse();
+        assertThat(POSTING.messages).hasSize(1);
+    }
+
+    @Test
+    void questionsAboutABalanceAlsoCountForTheCircuitBreaker() {
+        balance();
+        POSTING.willAnswer(503, 503, 503, 503, 503);
+        for (int i = 0; i < 6; i++) {
+            assertThat(balance().live()).isFalse();
+        }
+        assertThat(POSTING.messages).hasSize(5);
+
+        breaker.failed(CircuitBreaker.now() - CircuitBreaker.TEST_EVERY_MILLIS); // The next test message is due now.
+        assertThat(balance().live()).isTrue();
+        assertThat(balance().live()).isTrue();
+    }
+
+    @Test
     void theOutageTestCanSwitchPartsOff() {
+        balance();
+        http.post().uri("/demo/protection?parts=BACKOFF,RATE_LIMIT").exchange().expectStatus().isOk();
+        POSTING.willAnswer(503);
+
+        http.get().uri("/balance/alice").exchange().expectStatus().isEqualTo(503);
+        assertThat(protection.has(Part.BACKOFF)).isTrue();
+        assertThat(protection.has(Part.CIRCUIT_BREAKER)).isFalse();
+
         http.post().uri("/demo/protection?parts=").exchange().expectStatus().isOk();
         assertThat(protection.has(Part.BACKOFF)).isFalse();
+    }
 
-        http.post().uri("/demo/protection?parts=BACKOFF").exchange().expectStatus().isOk();
-        assertThat(protection.has(Part.BACKOFF)).isTrue();
+    private void saveBalance(String account, long cents, String fromNow) {
+        db.sql("INSERT INTO sender.saved_balance (account, cents, saved_at) VALUES (?, ?, now() + ?::INTERVAL)")
+                .param(account).param(cents).param(fromNow).update();
     }
 
     private Queued pay(Purchase purchase, int expectedStatus) {
@@ -128,5 +240,10 @@ class PaymentsTest {
             Thread.sleep(100);
         }
         throw new AssertionError(id + " was not answered within ten seconds");
+    }
+
+    private Balance balance() {
+        return http.get().uri("/balance/alice").exchange().expectStatus().isOk()
+                .returnResult(Balance.class).getResponseBody();
     }
 }

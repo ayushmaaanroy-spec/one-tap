@@ -18,3 +18,10 @@ CREATE TABLE IF NOT EXISTS sender.queued_purchase (
 
 -- The sender looks for waiting purchases ten times a second, so that must be fast.
 CREATE INDEX IF NOT EXISTS queued_purchase_waiting ON sender.queued_purchase (next_try_at) WHERE state = 'WAITING';
+
+-- The last balance the posting service gave for an account, and when the sender asked for it.
+CREATE TABLE IF NOT EXISTS sender.saved_balance (
+    account  TEXT        PRIMARY KEY,
+    cents    BIGINT      NOT NULL,
+    saved_at TIMESTAMPTZ NOT NULL
+);

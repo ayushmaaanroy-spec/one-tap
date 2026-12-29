@@ -49,6 +49,17 @@ public class SavedQueue {
                 .optional();
     }
 
+    /** Everything this customer bought through the queue, oldest first. */
+    public List<Queued> of(String customer) {
+        return db.sql("""
+                SELECT id, customer, shop, cents, state, tries FROM sender.queued_purchase
+                WHERE customer = ? ORDER BY saved_at
+                """)
+                .param(customer)
+                .query(Queued.class)
+                .list();
+    }
+
     /**
      * The purchases whose next try is due now, the one that is due longest first. Only the oldest one
      * of each customer, because an overdraft fee depends on the order they were bought in.

@@ -11,10 +11,15 @@
 <body>
 <header>
     <h1>one-tap: outage</h1>
-    <p>Stop the posting service, and see what each side can still tell the customer.</p>
+    <p>Stop the posting service, then buy a few coffees. No payment should get lost, and none should be charged twice.</p>
 </header>
 
 <div class="buy">
+    <form method="post" action="/outage/buy">
+        <input type="hidden" name="id" th:value="${id}">
+        <input type="hidden" name="purchaseId" th:value="${purchaseId}">
+        <button>Buy a coffee, $4.50</button>
+    </form>
     <form method="post" action="/outage/start">
         <input type="hidden" name="id" th:value="${id}">
         <button class="quiet">Stop the service for 20 seconds</button>
@@ -34,16 +39,29 @@
     <section class="bug">
         <h2>Without protection</h2>
         <p class="balance" th:text="${weakBalance ?: 'No answer'}" th:classappend="${weakBalance == null} ? 'below-zero'"></p>
-        <p class="result">It can only ask, and hope for an answer.</p>
+        <p class="result">It sends five messages, then gives up.</p>
     </section>
 
     <section class="fix">
         <h2>With protection</h2>
         <p class="balance" th:text="${safeBalance}"></p>
-        <p class="result" th:if="${safeBalanceLive}">It keeps the last balance it saw.</p>
+        <p class="result" th:if="${safeBalanceLive}">It saves the payment first, then sends it until there is an answer.</p>
         <p class="result" th:unless="${safeBalanceLive}"
            th:text="|Last saved balance, from ${safeBalanceTime}, ${safeBalanceAge} seconds ago.|"></p>
     </section>
 </main>
+
+<table class="coffees" th:if="${!coffees.isEmpty()}">
+    <thead>
+    <tr><th>Coffee</th><th>Without protection</th><th>With protection</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="coffee : ${coffees}">
+        <td th:text="${coffee.number()}"></td>
+        <td th:text="${coffee.withoutProtection()}" th:classappend="${coffee.lost()} ? 'below-zero'"></td>
+        <td th:text="${coffee.withProtection()}"></td>
+    </tr>
+    </tbody>
+</table>
 </body>
 </html>

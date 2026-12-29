@@ -33,6 +33,9 @@ class PaymentsTest {
     RestTestClient http;
 
     @Autowired
+    CircuitBreaker breaker;
+
+    @Autowired
     Protection protection;
 
     @Autowired
@@ -47,6 +50,7 @@ class PaymentsTest {
     void nothingIsSaved() {
         db.sql("TRUNCATE sender.queued_purchase").update();
         POSTING.willAnswer();
+        breaker.answered();
         protection.use(EnumSet.allOf(Part.class));
     }
 

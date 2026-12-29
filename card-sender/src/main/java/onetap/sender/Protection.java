@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class Protection {
 
-    public enum Part { BACKOFF }
+    public enum Part { BACKOFF, CIRCUIT_BREAKER, RATE_LIMIT }
 
     private volatile Set<Part> on = EnumSet.allOf(Part.class);
 

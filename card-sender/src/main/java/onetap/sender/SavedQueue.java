@@ -50,12 +50,14 @@ public class SavedQueue {
     }
 
     /** The purchases whose next try is due now, the one that is due longest first. */
-    public List<Queued> due() {
+    public List<Queued> due(int most) {
         return db.sql("""
                 SELECT id, customer, shop, cents, state, tries FROM sender.queued_purchase
                 WHERE state = 'WAITING' AND next_try_at <= now()
                 ORDER BY next_try_at
+                LIMIT ?
                 """)
+                .param(most)
                 .query(Queued.class)
                 .list();
     }

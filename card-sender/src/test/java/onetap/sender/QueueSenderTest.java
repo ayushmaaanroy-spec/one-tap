@@ -34,6 +34,9 @@ class QueueSenderTest {
     SavedQueue queue;
 
     @Autowired
+    CircuitBreaker breaker;
+
+    @Autowired
     Protection protection;
 
     @Autowired
@@ -48,6 +51,7 @@ class QueueSenderTest {
     void emptyQueue() {
         db.sql("DELETE FROM sender.queued_purchase").update();
         POSTING.willAnswer();
+        breaker.answered();
         protection.use(EnumSet.allOf(Part.class));
     }
 
@@ -173,6 +177,76 @@ class QueueSenderTest {
         protection.use(Set.of());
 
         assertThat(waitsAfterTheFourthFailure()).allMatch(millis -> millis <= 1_000);
+    }
+
+    @Test
+    void theRateLimitSendsThreeAtOnceAndTheLongestWaitingFirst() {
+        save("p1", "p2", "p3", "p4", "p5");
+        db.sql("UPDATE sender.queued_purchase SET next_try_at = now() - INTERVAL '1 minute' WHERE id = 'p5'").update();
+
+        sender.sendWhatIsDue();
+
+        assertThat(POSTING.messages).hasSize(3).noneMatch(message -> message.contains("p3") || message.contains("p4"));
+        sender.sendWhatIsDue();
+        assertThat(POSTING.messages).hasSize(5);
+    }
+
+    @Test
+    void withoutTheRateLimitEverythingIsSentAtOnce() {
+        protection.use(EnumSet.of(Part.BACKOFF, Part.CIRCUIT_BREAKER));
+        save("p1", "p2", "p3", "p4", "p5");
+
+        sender.sendWhatIsDue();
+
+        assertThat(POSTING.messages).hasSize(5);
+    }
+
+    @Test
+    void theCircuitBreakerStopsTheQueue() {
+        POSTING.willAnswer(503, 503, 503, 503, 503, 503);
+        save("p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8");
+
+        // Three and three. After that five in a row have failed.
+        sender.sendWhatIsDue();
+        sender.sendWhatIsDue();
+        sender.sendWhatIsDue();
+
+        assertThat(POSTING.messages).hasSize(6);
+        assertThat(queue.status().waiting()).isEqualTo(8);
+
+        // The service is back. One test message finds that out, and then the rest may go.
+        breaker.failed(CircuitBreaker.now() - CircuitBreaker.TEST_EVERY_MILLIS);
+        sender.sendWhatIsDue();
+        assertThat(POSTING.messages).hasSize(7);
+        sender.sendWhatIsDue();
+        assertThat(POSTING.messages).hasSize(8);
+    }
+
+    /** A no is an answer too, so the service is back. */
+    @Test
+    void aRefusalAlsoOpensTheWayAgain() {
+        for (int i = 0; i < CircuitBreaker.FAILURES_IN_A_ROW; i++) {
+            breaker.failed(CircuitBreaker.now() - CircuitBreaker.TEST_EVERY_MILLIS);
+        }
+        POSTING.willAnswer(400);
+        save("p1", "p2", "p3");
+
+        // One test message, and then the rest.
+        sender.sendWhatIsDue();
+        assertThat(POSTING.messages).hasSize(1);
+        sender.sendWhatIsDue();
+        assertThat(POSTING.messages).hasSize(3);
+    }
+
+    @Test
+    void anEmptyQueueDoesNotUseUpTheTestMessage() {
+        for (int i = 0; i < CircuitBreaker.FAILURES_IN_A_ROW; i++) {
+            breaker.failed(CircuitBreaker.now() - CircuitBreaker.TEST_EVERY_MILLIS);
+        }
+
+        sender.sendWhatIsDue();
+
+        assertThat(breaker.messagesAllowed(CircuitBreaker.now())).isEqualTo(1);
     }
 
     @Test

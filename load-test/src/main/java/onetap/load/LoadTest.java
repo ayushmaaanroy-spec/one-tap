@@ -5,6 +5,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -14,6 +15,7 @@ import org.springframework.web.client.RestClientException;
  * At the end it checks the money: the shop must have been paid once for each purchase.
  */
 @Component
+@Profile("!outage")
 public class LoadTest implements CommandLineRunner {
 
     private static final long PRICE_CENTS = 450;

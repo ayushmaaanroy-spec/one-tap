@@ -105,6 +105,9 @@ th:nth-child(n + 3), td:nth-child(n + 3) { text-align: right; white-space: nowra
 .id { color: var(--soft); font-family: ui-monospace, monospace; }
 .mistake td { background: var(--bad-tint); color: var(--bad); }
 
+.state { margin-bottom: 1.25rem; padding: 0.7rem 1rem; border-left: 4px solid var(--bad); background: var(--sheet); }
+.state.working { border-left-color: var(--good); }
+
 .repair { margin-top: 1.25rem; }
 .repair ul { margin: 0.3rem 0; padding-left: 1.2rem; }
 .repair button { margin-top: 0.6rem; }

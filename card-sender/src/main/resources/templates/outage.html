@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta th:if="${reload}" http-equiv="refresh" content="2">
+    <title>one-tap: outage</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header>
+    <h1>one-tap: outage</h1>
+    <p>Stop the posting service, and see what each side can still tell the customer.</p>
+</header>
+
+<div class="buy">
+    <form method="post" action="/outage/start">
+        <input type="hidden" name="id" th:value="${id}">
+        <button class="quiet">Stop the service for 20 seconds</button>
+    </form>
+    <a href="/outage">Start again</a>
+    <a href="/">Lost replies</a>
+</div>
+
+<p class="state" th:classappend="${state == 'WORKING'} ? 'working'" th:switch="${state}">
+    <span th:case="WORKING">The posting service is working.</span>
+    <span th:case="SLOW">The posting service is slow. Its replies come too late.</span>
+    <span th:case="DOWN">The posting service is down.</span>
+    <span th:case="RECOVERING">The posting service is recovering. Too many messages at once would crash it again.</span>
+</p>
+
+<main>
+    <section class="bug">
+        <h2>Without protection</h2>
+        <p class="balance" th:text="${weakBalance ?: 'No answer'}" th:classappend="${weakBalance == null} ? 'below-zero'"></p>
+        <p class="result">It can only ask, and hope for an answer.</p>
+    </section>
+
+    <section class="fix">
+        <h2>With protection</h2>
+        <p class="balance" th:text="${safeBalance}"></p>
+        <p class="result" th:if="${safeBalanceLive}">It keeps the last balance it saw.</p>
+        <p class="result" th:unless="${safeBalanceLive}"
+           th:text="|Last saved balance, from ${safeBalanceTime}, ${safeBalanceAge} seconds ago.|"></p>
+    </section>
+</main>
+</body>
+</html>

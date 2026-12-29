@@ -19,9 +19,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class DemoPage {
 
-    private static final String SHOP = "coffee-shop";
+    static final String SHOP = "coffee-shop";
     private static final long OPENING_CENTS = 600;
-    private static final long COFFEE_CENTS = 450;
+    static final long COFFEE_CENTS = 450;
 
     record NewAccount(String id, long openingCents) {
     }
@@ -46,9 +46,7 @@ public class DemoPage {
     @GetMapping("/")
     public String newVisit(RedirectAttributes next) {
         String visit = UUID.randomUUID().toString().substring(0, 8);
-        openAccount(bugAccount(visit), OPENING_CENTS);
-        openAccount(fixAccount(visit), OPENING_CENTS);
-        openTheShop();
+        openAccounts(OPENING_CENTS, bugAccount(visit), fixAccount(visit));
         next.addAttribute("id", visit);
         return "redirect:/visit";
     }
@@ -86,7 +84,11 @@ public class DemoPage {
         return "redirect:/visit";
     }
 
-    private void openTheShop() {
+    /** Opens the customers' accounts, and the shop if this is the first visit. */
+    void openAccounts(long openingCents, String... customers) {
+        for (String customer : customers) {
+            openAccount(customer, openingCents);
+        }
         try {
             openAccount(SHOP, 0);
         } catch (HttpClientErrorException.Conflict e) {

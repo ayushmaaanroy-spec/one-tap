@@ -100,6 +100,7 @@ each one.
 ## What it does not do
 
 - There is no login, so it should only run on your own computer.
-- The sender keeps nothing. If it stops halfway through, it forgets what it was sending.
+- Only `POST /pay` saves the purchase first. `POST /send` is the older way, kept to show the
+  difference. If the sender stops halfway through, it forgets what it was sending.
 - Purchase ids are kept forever. A real system would remove old ones.
 - The repair reads a customer's whole history each time, which would be slow for a very long one.

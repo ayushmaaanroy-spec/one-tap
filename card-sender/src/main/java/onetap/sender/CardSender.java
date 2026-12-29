@@ -51,7 +51,7 @@ public class CardSender {
     }
 
     /** No reply, or a 5xx, means try again. A 4xx is thrown, because sending it again cannot help. */
-    private boolean gotAReply(String path, Purchase purchase) {
+    boolean gotAReply(String path, Purchase purchase) {
         try {
             postingService.post().uri(path).body(purchase).retrieve().toBodilessEntity();
             return true;

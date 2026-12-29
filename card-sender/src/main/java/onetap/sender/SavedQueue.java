@@ -1,5 +1,7 @@
 package onetap.sender;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -45,6 +47,35 @@ public class SavedQueue {
                 .param(id)
                 .query(Queued.class)
                 .optional();
+    }
+
+    /** The purchases whose next try is due now, the one that is due longest first. */
+    public List<Queued> due() {
+        return db.sql("""
+                SELECT id, customer, shop, cents, state, tries FROM sender.queued_purchase
+                WHERE state = 'WAITING' AND next_try_at <= now()
+                ORDER BY next_try_at
+                """)
+                .query(Queued.class)
+                .list();
+    }
+
+    public void answered(String id, State state) {
+        db.sql("UPDATE sender.queued_purchase SET state = ?, tries = tries + 1 WHERE id = ?")
+                .param(state.name())
+                .param(id)
+                .update();
+    }
+
+    public void tryAgainAfter(String id, Duration wait) {
+        db.sql("""
+                UPDATE sender.queued_purchase
+                SET tries = tries + 1, next_try_at = now() + ? * INTERVAL '1 millisecond'
+                WHERE id = ?
+                """)
+                .param(wait.toMillis())
+                .param(id)
+                .update();
     }
 
     public Status status() {

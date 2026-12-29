@@ -15,3 +15,6 @@ CREATE TABLE IF NOT EXISTS sender.queued_purchase (
     saved_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     next_try_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- The sender looks for waiting purchases ten times a second, so that must be fast.
+CREATE INDEX IF NOT EXISTS queued_purchase_waiting ON sender.queued_purchase (next_try_at) WHERE state = 'WAITING';

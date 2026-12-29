@@ -52,3 +52,42 @@ could ask for its balance.
 **Fixed.** Such a name is refused when the account is opened.
 
 Test: `AccountsTest.anAccountThatCouldNotBeUsedLaterIsNotOpened`
+
+## In the card sender
+
+### 6. The queue made customers pay extra overdraft fees
+
+Ten customers with $10.00 each bought five things for $1.00 and then one for $50.00. In that order
+it costs one fee each. Through the queue five of the ten paid more: nine extra fees, $45.00 in
+total.
+
+**Not fixed yet.** The test is there, but switched off.
+
+Test: `QueueSenderTest.oneCustomersPurchasesArriveInTheOrderTheyWereBought`
+
+### 7. A redirect counted as charged
+
+When something between the two services answered with a redirect, like a proxy or a sign-in page,
+the payment was marked as charged and never sent again. Nobody had been charged.
+
+**Not fixed yet.** The test is there, but switched off.
+
+Test: `QueueSenderTest.aRedirectDoesNotMeanCharged`
+
+### 8. A payment was refused, and charged anyway
+
+`POST /pay` answered 409 for an id that ended in half an emoji, but the purchase was already in the
+queue and was charged. A zero character in the id, or a very long id, gave a 500.
+
+**Not fixed yet.** The test is there, but switched off.
+
+Test: `PaymentsTest.aNameThatCannotBeSavedIsRefused`
+
+### 9. Half an answer hid the saved balance
+
+When the connection broke in the middle of an answer, or something else answered with a web page,
+the customer got a 500 and not the last saved balance.
+
+**Not fixed yet.** The test is there, but switched off.
+
+Test: `PaymentsTest.anAnswerThatIsNotABalanceShowsTheLastSavedOne`

@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -148,6 +149,57 @@ class QueueSenderTest {
         makeEverythingDue();
         sender.sendWhatIsDue();
         assertThat(state("p1")).isEqualTo(State.REFUSED);
+    }
+
+    /** A sign-in page or a proxy can answer with a redirect. Then nobody was charged. */
+    @Test
+    @Disabled("Bug 7 in BUGS.md")
+    void aRedirectDoesNotMeanCharged() {
+        POSTING.willAnswer(302, 200);
+        save("p1");
+
+        sender.sendWhatIsDue();
+        assertThat(state("p1")).isEqualTo(State.WAITING);
+
+        makeEverythingDue();
+        sender.sendWhatIsDue();
+        assertThat(state("p1")).isEqualTo(State.CHARGED);
+    }
+
+    /** An overdraft fee depends on the order, so a later purchase must not overtake one that failed. */
+    @Test
+    @Disabled("Bug 6 in BUGS.md")
+    void oneCustomersPurchasesArriveInTheOrderTheyWereBought() {
+        POSTING.willAnswer(503);
+        for (String id : List.of("p1", "p2", "p3")) {
+            queue.save(new Purchase(id, "alice", "coffee-shop", 450));
+        }
+
+        for (int check = 1; check <= 4; check++) {
+            sender.sendWhatIsDue();
+            makeEverythingDue();
+        }
+
+        assertThat(POSTING.messages).hasSize(4);
+        assertThat(POSTING.messages.get(0)).contains("p1");
+        assertThat(POSTING.messages.get(1)).contains("p1");
+        assertThat(POSTING.messages.get(2)).contains("p2");
+        assertThat(POSTING.messages.get(3)).contains("p3");
+    }
+
+    @Test
+    @Disabled("Bug 6 in BUGS.md")
+    void aCustomerWhoHasToWaitDoesNotHoldUpTheOthers() {
+        POSTING.willAnswer(503);
+        queue.save(new Purchase("a1", "alice", "coffee-shop", 450));
+        sender.sendWhatIsDue();
+        queue.save(new Purchase("a2", "alice", "coffee-shop", 450));
+        queue.save(new Purchase("b1", "bob", "coffee-shop", 450));
+
+        sender.sendWhatIsDue();
+
+        assertThat(state("a2")).isEqualTo(State.WAITING);
+        assertThat(state("b1")).isEqualTo(State.CHARGED);
     }
 
     @Test

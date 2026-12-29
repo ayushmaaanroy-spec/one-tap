@@ -6,17 +6,20 @@ import static org.assertj.core.api.Assertions.within;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
+import java.util.List;
 import onetap.sender.Balances.Balance;
 import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.Queued;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -111,6 +114,19 @@ class PaymentsTest {
         http.get().uri("/pay?id=p2").exchange().expectStatus().isNotFound();
     }
 
+    /** 101 characters, a zero character, and half an emoji. The database would refuse or change them. */
+    @Test
+    @Disabled("Bug 8 in BUGS.md")
+    void aNameThatCannotBeSavedIsRefused() {
+        for (String name : List.of("x".repeat(101), "a\\u0000b", "a\\ud83db")) {
+            payRaw(name, "alice").expectStatus().isBadRequest();
+            payRaw("p2", name).expectStatus().isBadRequest();
+        }
+
+        assertThat(db.sql("SELECT COUNT(*) FROM sender.queued_purchase").query(Long.class).single()).isZero();
+        payRaw("a\\ud83d\\ude00", "alice").expectStatus().isAccepted(); // A whole emoji is fine.
+    }
+
     @Test
     void aBalanceIsLiveWhenThePostingServiceAnswers() {
         Balance balance = balance();
@@ -159,6 +175,22 @@ class PaymentsTest {
         saveBalance("bob", 999, "0 minutes");
         POSTING.willAnswer(503);
         http.get().uri("/balance/alice").exchange().expectStatus().isEqualTo(503);
+    }
+
+    /** Half an answer, a page from something else, an empty answer, and a redirect. */
+    @Test
+    @Disabled("Bug 9 in BUGS.md")
+    void anAnswerThatIsNotABalanceShowsTheLastSavedOne() {
+        balance();
+        for (String answer : List.of("{\"id\": \"alice\", \"cen", "<html>Sign in</html>", "{\"status\": \"UP\"}", "")) {
+            POSTING.willShow("/accounts/alice", answer);
+            assertThat(balance().cents()).isEqualTo(150);
+            assertThat(balance().live()).isFalse();
+            breaker.answered(); // Five failures in a row would stop the questions.
+        }
+
+        POSTING.willAnswer(302);
+        assertThat(balance().live()).isFalse();
     }
 
     @Test
@@ -228,6 +260,12 @@ class PaymentsTest {
     private Queued pay(Purchase purchase, int expectedStatus) {
         return http.post().uri("/pay").body(purchase).exchange().expectStatus().isEqualTo(expectedStatus)
                 .returnResult(Queued.class).getResponseBody();
+    }
+
+    private RestTestClient.ResponseSpec payRaw(String id, String customer) {
+        return http.post().uri("/pay").contentType(MediaType.APPLICATION_JSON).body("""
+                {"id": "%s", "customer": "%s", "shop": "coffee-shop", "cents": 450}
+                """.formatted(id, customer)).exchange();
     }
 
     private Queued waitUntilAnswered(String id) throws InterruptedException {

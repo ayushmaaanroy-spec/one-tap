@@ -1,0 +1,17 @@
+-- Runs every time the sender starts, so each statement must be safe to repeat.
+-- To keep the setup small, both services use one PostgreSQL. The sender keeps its own
+-- tables in its own schema and never reads the ledger.
+CREATE SCHEMA IF NOT EXISTS sender;
+
+-- One row for each purchase the sender has promised to deliver. The state is WAITING until
+-- the posting service answers, then CHARGED, or REFUSED if it said no.
+CREATE TABLE IF NOT EXISTS sender.queued_purchase (
+    id          TEXT        PRIMARY KEY,
+    customer    TEXT        NOT NULL,
+    shop        TEXT        NOT NULL,
+    cents       BIGINT      NOT NULL,
+    state       TEXT        NOT NULL DEFAULT 'WAITING' CHECK (state IN ('WAITING', 'CHARGED', 'REFUSED')),
+    tries       INT         NOT NULL DEFAULT 0,
+    saved_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    next_try_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -49,11 +49,16 @@ public class SavedQueue {
                 .optional();
     }
 
-    /** The purchases whose next try is due now, the one that is due longest first. */
+    /**
+     * The purchases whose next try is due now, the one that is due longest first. Only the oldest one
+     * of each customer, because an overdraft fee depends on the order they were bought in.
+     */
     public List<Queued> due(int most) {
         return db.sql("""
-                SELECT id, customer, shop, cents, state, tries FROM sender.queued_purchase
-                WHERE state = 'WAITING' AND next_try_at <= now()
+                SELECT id, customer, shop, cents, state, tries
+                FROM (SELECT DISTINCT ON (customer) * FROM sender.queued_purchase
+                      WHERE state = 'WAITING' ORDER BY customer, saved_at, id) AS oldest
+                WHERE next_try_at <= now()
                 ORDER BY next_try_at
                 LIMIT ?
                 """)

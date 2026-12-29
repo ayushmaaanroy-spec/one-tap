@@ -12,7 +12,6 @@ import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.Queued;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -116,7 +115,6 @@ class PaymentsTest {
 
     /** 101 characters, a zero character, and half an emoji. The database would refuse or change them. */
     @Test
-    @Disabled("Bug 8 in BUGS.md")
     void aNameThatCannotBeSavedIsRefused() {
         for (String name : List.of("x".repeat(101), "a\\u0000b", "a\\ud83db")) {
             payRaw(name, "alice").expectStatus().isBadRequest();
@@ -179,7 +177,6 @@ class PaymentsTest {
 
     /** Half an answer, a page from something else, an empty answer, and a redirect. */
     @Test
-    @Disabled("Bug 9 in BUGS.md")
     void anAnswerThatIsNotABalanceShowsTheLastSavedOne() {
         balance();
         for (String answer : List.of("{\"id\": \"alice\", \"cen", "<html>Sign in</html>", "{\"status\": \"UP\"}", "")) {

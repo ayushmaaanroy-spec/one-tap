@@ -50,11 +50,14 @@ public class CardSender {
                 .body(new Result(purchase.id(), MAX_MESSAGES, false));
     }
 
-    /** No reply, or a 5xx, means try again. A 4xx is thrown, because sending it again cannot help. */
+    /**
+     * No reply, or a 5xx, means try again. A 4xx is thrown, because sending it again cannot help.
+     * A redirect does not come from the posting service, so it does not count as a reply either.
+     */
     boolean gotAReply(String path, Purchase purchase) {
         try {
-            postingService.post().uri(path).body(purchase).retrieve().toBodilessEntity();
-            return true;
+            return postingService.post().uri(path).body(purchase).retrieve().toBodilessEntity()
+                    .getStatusCode().is2xxSuccessful();
         } catch (ResourceAccessException | HttpServerErrorException e) {
             return false;
         }

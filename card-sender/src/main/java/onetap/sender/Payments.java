@@ -1,5 +1,6 @@
 package onetap.sender;
 
+import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,6 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 /** The safe way to pay. The purchase is saved first and sent afterwards, so an outage cannot lose it. */
 @RestController
 public class Payments {
+
+    /** The posting service refuses anything longer. */
+    private static final int LONGEST_NAME = 100;
 
     private final SavedQueue queue;
 
@@ -27,7 +31,8 @@ public class Payments {
     @PostMapping("/pay")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public SavedQueue.Queued pay(@RequestBody Purchase purchase) {
-        if (purchase.id() == null || purchase.customer() == null || purchase.shop() == null || purchase.cents() <= 0) {
+        if (!canBeSaved(purchase.id()) || !canBeSaved(purchase.customer()) || !canBeSaved(purchase.shop())
+                || purchase.cents() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         queue.save(purchase);
@@ -38,6 +43,12 @@ public class Payments {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         return saved;
+    }
+
+    /** The database cannot save a zero character, and would turn half an emoji into a "?". */
+    private static boolean canBeSaved(String text) {
+        return text != null && text.length() <= LONGEST_NAME && !text.contains("\0")
+                && StandardCharsets.UTF_8.newEncoder().canEncode(text);
     }
 
     @GetMapping("/pay")

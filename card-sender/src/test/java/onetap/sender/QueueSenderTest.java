@@ -12,7 +12,6 @@ import java.util.stream.IntStream;
 import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -153,7 +152,6 @@ class QueueSenderTest {
 
     /** A sign-in page or a proxy can answer with a redirect. Then nobody was charged. */
     @Test
-    @Disabled("Bug 7 in BUGS.md")
     void aRedirectDoesNotMeanCharged() {
         POSTING.willAnswer(302, 200);
         save("p1");
@@ -168,7 +166,6 @@ class QueueSenderTest {
 
     /** An overdraft fee depends on the order, so a later purchase must not overtake one that failed. */
     @Test
-    @Disabled("Bug 6 in BUGS.md")
     void oneCustomersPurchasesArriveInTheOrderTheyWereBought() {
         POSTING.willAnswer(503);
         for (String id : List.of("p1", "p2", "p3")) {
@@ -188,7 +185,6 @@ class QueueSenderTest {
     }
 
     @Test
-    @Disabled("Bug 6 in BUGS.md")
     void aCustomerWhoHasToWaitDoesNotHoldUpTheOthers() {
         POSTING.willAnswer(503);
         queue.save(new Purchase("a1", "alice", "coffee-shop", 450));
@@ -325,7 +321,8 @@ class QueueSenderTest {
 
     private void save(String... ids) {
         for (String id : ids) {
-            assertThat(queue.save(new Purchase(id, "alice", "coffee-shop", 450))).isTrue();
+            // One customer each, because the queue sends only one purchase of a customer at a time.
+            assertThat(queue.save(new Purchase(id, "alice-" + id, "coffee-shop", 450))).isTrue();
         }
     }
 

@@ -61,7 +61,10 @@ Ten customers with $10.00 each bought five things for $1.00 and then one for $50
 it costs one fee each. Through the queue five of the ten paid more: nine extra fees, $45.00 in
 total.
 
-**Not fixed yet.** The test is there, but switched off.
+**Fixed.** The queue sent three purchases at the same moment, also three from the same customer, and
+one that failed came back after newer ones. If the big one arrives first, every small one after it
+costs a fee too. Now only the oldest waiting purchase of each customer is sent. One customer alone
+is served more slowly, about 9 purchases a second instead of 27.
 
 Test: `QueueSenderTest.oneCustomersPurchasesArriveInTheOrderTheyWereBought`
 
@@ -70,7 +73,8 @@ Test: `QueueSenderTest.oneCustomersPurchasesArriveInTheOrderTheyWereBought`
 When something between the two services answered with a redirect, like a proxy or a sign-in page,
 the payment was marked as charged and never sent again. Nobody had been charged.
 
-**Not fixed yet.** The test is there, but switched off.
+**Fixed.** Only 4xx and 5xx answers were treated as a problem. Now everything that is not a 2xx is
+tried again.
 
 Test: `QueueSenderTest.aRedirectDoesNotMeanCharged`
 
@@ -79,7 +83,8 @@ Test: `QueueSenderTest.aRedirectDoesNotMeanCharged`
 `POST /pay` answered 409 for an id that ended in half an emoji, but the purchase was already in the
 queue and was charged. A zero character in the id, or a very long id, gave a 500.
 
-**Not fixed yet.** The test is there, but switched off.
+**Fixed.** The names are checked before the purchase is saved, with the same limits as in the
+posting service.
 
 Test: `PaymentsTest.aNameThatCannotBeSavedIsRefused`
 
@@ -88,6 +93,6 @@ Test: `PaymentsTest.aNameThatCannotBeSavedIsRefused`
 When the connection broke in the middle of an answer, or something else answered with a web page,
 the customer got a 500 and not the last saved balance.
 
-**Not fixed yet.** The test is there, but switched off.
+**Fixed.** Everything that is not a balance now counts as no answer.
 
 Test: `PaymentsTest.anAnswerThatIsNotABalanceShowsTheLastSavedOne`

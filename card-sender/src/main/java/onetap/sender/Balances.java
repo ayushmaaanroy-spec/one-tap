@@ -8,9 +8,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.HttpServerErrorException;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Shows a balance. If the posting service does not answer, it shows the last one it saw, and from when. */
@@ -42,16 +41,19 @@ public class Balances {
         OffsetDateTime askedAt = OffsetDateTime.now();
         if (breaker.messagesAllowed(CircuitBreaker.now()) > 0) {
             try {
-                long cents = postingService.get().uri("/accounts/{id}", account).retrieve().body(Reply.class).cents();
-                breaker.answered();
-                save(account, cents, askedAt);
-                return new Balance(cents, askedAt, true);
+                Reply reply = postingService.get().uri("/accounts/{id}", account).retrieve().body(Reply.class);
+                if (reply != null) {
+                    breaker.answered();
+                    save(account, reply.cents(), askedAt);
+                    return new Balance(reply.cents(), askedAt, true);
+                }
             } catch (HttpClientErrorException e) {
                 breaker.answered();
                 throw new ResponseStatusException(e.getStatusCode());
-            } catch (ResourceAccessException | HttpServerErrorException e) {
-                breaker.failed(CircuitBreaker.now());
+            } catch (RestClientException e) {
+                // No answer, a 5xx, or something that is not a balance, like half an answer.
             }
+            breaker.failed(CircuitBreaker.now());
         }
         return lastSaved(account);
     }

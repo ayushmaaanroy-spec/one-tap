@@ -1,0 +1,25 @@
+package onetap.sender;
+
+import java.util.EnumSet;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * Which parts of the outage protection are switched on. Normally that is all of them.
+ * The outage test switches them on one at a time, to measure what each one adds.
+ */
+@Component
+public class Protection {
+
+    public enum Part { BACKOFF }
+
+    private volatile Set<Part> on = EnumSet.allOf(Part.class);
+
+    public boolean has(Part part) {
+        return on.contains(part);
+    }
+
+    public void use(Set<Part> parts) {
+        on = Set.copyOf(parts);
+    }
+}

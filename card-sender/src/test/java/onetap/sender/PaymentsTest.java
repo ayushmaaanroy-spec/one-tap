@@ -2,6 +2,8 @@ package onetap.sender;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.EnumSet;
+import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.Queued;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -19,6 +22,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 /** Paying over HTTP, with the queue checked by itself as usual. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "posting.timeout=300ms")
 @AutoConfigureRestTestClient
+@ActiveProfiles("demo")
 @Import(TestDatabase.class)
 class PaymentsTest {
 
@@ -27,6 +31,9 @@ class PaymentsTest {
 
     @Autowired
     RestTestClient http;
+
+    @Autowired
+    Protection protection;
 
     @Autowired
     JdbcClient db;
@@ -40,6 +47,7 @@ class PaymentsTest {
     void nothingIsSaved() {
         db.sql("TRUNCATE sender.queued_purchase").update();
         POSTING.willAnswer();
+        protection.use(EnumSet.allOf(Part.class));
     }
 
     @Test
@@ -90,6 +98,15 @@ class PaymentsTest {
         http.post().uri("/pay").body(new Purchase("p2", "alice", "coffee-shop", 0)).exchange().expectStatus().isBadRequest();
 
         http.get().uri("/pay?id=p2").exchange().expectStatus().isNotFound();
+    }
+
+    @Test
+    void theOutageTestCanSwitchPartsOff() {
+        http.post().uri("/demo/protection?parts=").exchange().expectStatus().isOk();
+        assertThat(protection.has(Part.BACKOFF)).isFalse();
+
+        http.post().uri("/demo/protection?parts=BACKOFF").exchange().expectStatus().isOk();
+        assertThat(protection.has(Part.BACKOFF)).isTrue();
     }
 
     private Queued pay(Purchase purchase, int expectedStatus) {

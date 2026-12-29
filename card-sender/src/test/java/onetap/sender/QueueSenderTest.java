@@ -3,6 +3,13 @@ package onetap.sender;
 import static onetap.sender.FakePostingService.NO_REPLY;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.IntStream;
+import onetap.sender.Protection.Part;
 import onetap.sender.SavedQueue.State;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +34,9 @@ class QueueSenderTest {
     SavedQueue queue;
 
     @Autowired
+    Protection protection;
+
+    @Autowired
     JdbcClient db;
 
     @DynamicPropertySource
@@ -38,6 +48,7 @@ class QueueSenderTest {
     void emptyQueue() {
         db.sql("DELETE FROM sender.queued_purchase").update();
         POSTING.willAnswer();
+        protection.use(EnumSet.allOf(Part.class));
     }
 
     @Test
@@ -71,6 +82,7 @@ class QueueSenderTest {
     @Test
     void itDoesNotGiveUpAfterFiveTries() {
         POSTING.willAnswer(503, 503, 503, 503, 503, 503, 503, 503, 200);
+        protection.use(Set.of());
         save("p1");
 
         for (int check = 1; check <= 9; check++) {
@@ -91,7 +103,7 @@ class QueueSenderTest {
 
         assertThat(POSTING.messages).hasSize(1);
         assertThat(state("p1")).isEqualTo(State.WAITING);
-        assertThat(millisUntilNextTry("p1")).isBetween(500L, 1_000L);
+        assertThat(millisUntilNextTry("p1")).isBetween(300L, 1_000L);
     }
 
     /** One after the other, each message without a reply would hold up the next one for 300 ms. */
@@ -135,6 +147,35 @@ class QueueSenderTest {
     }
 
     @Test
+    void theWaitDoublesUntilEightSecondsAndIsNeverShorterThanHalf() {
+        assertThat(QueueSender.backoff(1, 0)).isEqualTo(Duration.ofMillis(500));
+        assertThat(QueueSender.backoff(1, 1)).isEqualTo(Duration.ofSeconds(1));
+        assertThat(QueueSender.backoff(2, 1)).isEqualTo(Duration.ofSeconds(2));
+        assertThat(QueueSender.backoff(3, 1)).isEqualTo(Duration.ofSeconds(4));
+        assertThat(QueueSender.backoff(4, 1)).isEqualTo(Duration.ofSeconds(8));
+        assertThat(QueueSender.backoff(5, 1)).isEqualTo(Duration.ofSeconds(8));
+        assertThat(QueueSender.backoff(1_000_000, 0)).isEqualTo(Duration.ofSeconds(4));
+    }
+
+    @Test
+    void purchasesThatFailTogetherDoNotComeBackTogether() {
+        protection.use(Set.of(Part.BACKOFF));
+
+        List<Long> waits = waitsAfterTheFourthFailure();
+
+        // Somewhere between four and eight seconds, and not all at the same moment.
+        assertThat(waits).allMatch(millis -> millis > 3_000 && millis <= 8_000);
+        assertThat(Collections.max(waits) - Collections.min(waits)).isGreaterThan(1_000);
+    }
+
+    @Test
+    void withoutTheBackoffTheyAllComeBackAfterASecond() {
+        protection.use(Set.of());
+
+        assertThat(waitsAfterTheFourthFailure()).allMatch(millis -> millis <= 1_000);
+    }
+
+    @Test
     void theStatusTellsHowLongTheOldestPurchaseHasWaited() {
         save("p1", "p2", "p3");
         db.sql("UPDATE sender.queued_purchase SET saved_at = now() - INTERVAL '5 seconds' WHERE id = 'p2'").update();
@@ -143,6 +184,17 @@ class QueueSenderTest {
 
         assertThat(queue.status().waiting()).isEqualTo(2);
         assertThat(queue.status().oldestMillis()).isBetween(5_000L, 15_000L);
+    }
+
+    private List<Long> waitsAfterTheFourthFailure() {
+        POSTING.willAnswer(Collections.nCopies(20, 503).toArray(Integer[]::new));
+        List<String> ids = IntStream.range(0, 20).mapToObj(i -> "p" + i).toList();
+        save(ids.toArray(String[]::new));
+        db.sql("UPDATE sender.queued_purchase SET tries = 3").update();
+
+        sender.sendWhatIsDue();
+
+        return ids.stream().map(this::millisUntilNextTry).toList();
     }
 
     private void save(String... ids) {
